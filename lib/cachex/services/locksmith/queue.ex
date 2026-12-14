@@ -52,6 +52,8 @@ defmodule Cachex.Services.Locksmith.Queue do
   def init(cache) do
     # signal transactional
     start_transaction()
+    # clear any stale locks left behind by a previously crashed queue process
+    cleanup_stale_locks(cache)
     # cache is state
     {:ok, cache}
   end
@@ -73,8 +75,13 @@ defmodule Cachex.Services.Locksmith.Queue do
   # inside this queue process instead.
   def handle_call({:transaction, keys, func, callers}, {caller, _tag}, cache) do
     true = lock(cache, keys)
-    val = safe_exec(func, [caller | callers])
-    true = unlock(cache, keys)
+
+    val =
+      try do
+        safe_exec(func, [caller | callers])
+      after
+        true = unlock(cache, keys)
+      end
 
     {:reply, val, cache}
   end
@@ -94,6 +101,22 @@ defmodule Cachex.Services.Locksmith.Queue do
       fun.()
     rescue
       e -> {:error, Exception.message(e)}
+    catch
+      :exit, reason -> {:error, reason}
+      :throw, value -> {:error, value}
+    end
+  end
+
+  # Removes locks belonging to dead processes for this cache (e.g. after a brutal kill).
+  defp cleanup_stale_locks(cache(name: name) = cache) do
+    stale_keys =
+      :ets.select(:cachex_locksmith, [{{{name, :"$1"}, :"$2"}, [], [{{:"$1", :"$2"}}]}])
+      |> Enum.reduce([], fn {key, pid}, acc ->
+        if is_pid(pid) and not Process.alive?(pid), do: [key | acc], else: acc
+      end)
+
+    if stale_keys != [] do
+      unlock(cache, stale_keys)
     end
   end
 end
