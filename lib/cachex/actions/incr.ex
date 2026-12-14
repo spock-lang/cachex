@@ -5,6 +5,7 @@ defmodule Cachex.Actions.Incr do
   # This operates on an ETS level for the actual update calls, rather than using
   # a transactional context. The result is a faster throughput with the same
   # behaviour aspects (but we still lock the key temporarily).
+  alias Cachex.Actions
   alias Cachex.Options
   alias Cachex.Services.Janitor
   alias Cachex.Services.Locksmith
@@ -38,6 +39,8 @@ defmodule Cachex.Actions.Incr do
       )
 
     Locksmith.write(cache, [key], fn ->
+      Actions.read(cache, key)
+
       try do
         :ets.update_counter(name, key, modify, default)
       rescue
