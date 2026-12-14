@@ -44,13 +44,16 @@ defmodule Cachex.Limit.Scheduled do
 
   @doc false
   # Initializes this policy using the limit being enforced.
-  def init({_size, _options, scheduling} = args),
-    do: {schedule(scheduling), {nil, args}}
+  def init(args),
+    do: {:ok, {nil, args}}
 
   @doc false
   # Handles notification of a cache action.
   #
   # This will execute a bounds check on a cache and schedule a new check.
+  def handle_info(:policy_check, {nil, _args} = state),
+    do: {:noreply, state}
+
   def handle_info(:policy_check, {cache, {size, options, scheduling}} = args) do
     Cachex.prune(cache, size, options)
     schedule(scheduling)
@@ -62,6 +65,11 @@ defmodule Cachex.Limit.Scheduled do
   #
   # The provided cache is then stored in the state and used for cache calls going
   # forwards, in order to skip the lookups inside the cache overseer for performance.
+  def handle_provision({:cache, cache}, {nil, {_size, _options, scheduling} = args}) do
+    schedule(scheduling)
+    {:ok, {cache, args}}
+  end
+
   def handle_provision({:cache, cache}, {_cache, args}),
     do: {:ok, {cache, args}}
 
