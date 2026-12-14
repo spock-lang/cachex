@@ -23,7 +23,10 @@ defmodule Cachex.Actions.Expire do
   """
   def execute(cache() = cache, key, expiration, _options) do
     Locksmith.write(cache, [key], fn ->
-      Actions.update(cache, key, entry_mod_now(expiration: max(0, expiration)))
+      case Actions.read(cache, key) do
+        nil -> false
+        _entry -> Actions.update(cache, key, entry_mod_now(expiration: max(0, expiration)))
+      end
     end)
   end
 end

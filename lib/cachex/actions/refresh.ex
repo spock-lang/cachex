@@ -30,7 +30,10 @@ defmodule Cachex.Actions.Refresh do
   """
   def execute(cache() = cache, key, _options) do
     Locksmith.write(cache, [key], fn ->
-      Actions.update(cache, key, entry_mod_now())
+      case Actions.read(cache, key) do
+        nil -> false
+        _entry -> Actions.update(cache, key, entry_mod_now())
+      end
     end)
   end
 end
