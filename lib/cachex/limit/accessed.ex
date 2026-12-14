@@ -52,8 +52,11 @@ defmodule Cachex.Limit.Accessed do
   #
   # This will update the modification time of a key if tracked in a successful cache
   # action. In combination with LRW caching, this provides a simple LRU policy.
+  def handle_notify(_message, {:error, _}, cache),
+    do: {:ok, cache}
+
   def handle_notify({_action, [key | _]}, _result, cache) do
-    true = Cachex.touch(cache, key)
+    Cachex.touch(cache, key)
     {:ok, cache}
   end
 
