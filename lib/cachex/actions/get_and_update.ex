@@ -29,14 +29,20 @@ defmodule Cachex.Actions.GetAndUpdate do
   """
   def execute(cache() = cache, key, updater, default, _options) do
     Locksmith.transaction(cache, [key], fn ->
-      value = Cachex.get(cache, key, default)
+      entry = Actions.read(cache, key)
+
+      value =
+        case entry do
+          entry(value: val) -> val
+          nil -> default
+        end
 
       formatted =
         value
         |> updater.()
         |> Actions.format_fetch_value()
 
-      operation = Actions.write_op(value)
+      operation = Actions.write_op(entry)
       normalized = Actions.normalize_commit(formatted)
 
       with {:commit, new_value, options} <- normalized do
